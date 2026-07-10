@@ -1,0 +1,31 @@
+# Rust build output and local tool state
+/target/
+/.cargo-home/
+*.profraw
+rustc-ice-*.txt
+
+# aftlog runtime data
+/.aftlog/
+
+# Local environment and secret files
+.env
+.env.*
+!.env.example
+.direnv/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.swp
+*~
+
+# Editors and IDEs
+/.idea/
+/.vscode/
+
+# Operating-system metadata
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+Desktop.ini
