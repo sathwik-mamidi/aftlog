@@ -15,6 +15,10 @@ if you have one.
 Do not attach live credentials, private agent transcripts, or an unredacted
 aftlog session directory. Replace sensitive values with synthetic examples.
 
+Reports involving redaction should include the smallest synthetic command or
+event payload that reproduces the leak, plus the affected report format
+(Markdown, JSON, or HTML).
+
 ## Security boundaries
 
 Keep these boundaries in mind when evaluating or deploying aftlog:
