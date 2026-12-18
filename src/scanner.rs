@@ -228,7 +228,7 @@ fn regex_rules() -> Result<Vec<(&'static str, Regex)>> {
         ("aws_access_key", Regex::new(r"\bAKIA[0-9A-Z]{16}\b")?),
         (
             "github_token",
-            Regex::new(r"\bgithub_pat_[A-Za-z0-9_]{22,}\b")?,
+            Regex::new(r"\b(?:github_pat_[A-Za-z0-9_]{22,}|gh[pousr]_[A-Za-z0-9]{30,})\b")?,
         ),
         (
             "slack_token",
@@ -236,7 +236,15 @@ fn regex_rules() -> Result<Vec<(&'static str, Regex)>> {
         ),
         (
             "private_key_block",
-            Regex::new(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")?,
+            // Match through the END line (or to the end of the text) so the
+            // key body is redacted, not just the header.
+            Regex::new(
+                r"(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\z)",
+            )?,
+        ),
+        (
+            "bearer_token",
+            Regex::new(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{20,}")?,
         ),
     ])
 }
@@ -363,5 +371,23 @@ mod tests {
         assert!(redacted.contains("OPENAI_API_KEY="));
         assert!(!redacted.contains(&secret));
         assert!(redacted.contains("[redacted]"));
+    }
+
+    #[test]
+    fn redact_inline_covers_key_bodies_and_common_tokens() {
+        let body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7";
+        let key = format!(
+            "cat > key.pem <<EOF\n-----BEGIN RSA PRIVATE KEY-----\n{body}\n-----END RSA PRIVATE KEY-----\nEOF"
+        );
+        assert!(!redact_inline(&key).contains(body));
+
+        // Built at runtime so the test source itself holds no token-shaped text.
+        let token = format!("{}{}", "ghp_", "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8");
+        let clone = format!("git clone https://{token}@github.com/acme/repo");
+        assert!(!redact_inline(&clone).contains(&token));
+
+        let bearer = "abcdefghijklmnopqrstuvwxyz0123456789";
+        let curl = format!("curl -H \"Authorization: Bearer {bearer}\" https://x.dev");
+        assert!(!redact_inline(&curl).contains(bearer));
     }
 }

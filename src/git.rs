@@ -248,7 +248,11 @@ pub fn patch_check(cwd: &Path, patch: &Path, reverse: bool) -> Result<bool> {
 }
 
 pub fn write_worktree_backup(session_dir: &Path, cwd: &Path) -> Result<PathBuf> {
-    let path = session_dir.join("backup-working-tree.diff");
+    // Timestamped so a second revert run keeps the first run's backup.
+    let path = session_dir.join(format!(
+        "backup-working-tree-{}.diff",
+        crate::storage::timestamp_for_path(crate::storage::now())
+    ));
     // No backup, no revert: refuse rather than proceed without one.
     if !write_diff_file(path.clone(), cwd, &["HEAD"])? {
         return Err(anyhow!(
@@ -310,7 +314,9 @@ fn write_diff_file(path: PathBuf, cwd: &Path, extra_args: &[&str]) -> Result<boo
         return Ok(true);
     }
 
-    let mut args = vec!["diff", "--binary", "--no-ext-diff"];
+    // --no-color: a user-level color.ui=always would otherwise put escape
+    // codes in the patch and make it unusable.
+    let mut args = vec!["diff", "--binary", "--no-ext-diff", "--no-color"];
     args.extend_from_slice(extra_args);
     // Patch bytes must be written exactly as git produced them: lossy UTF-8
     // conversion or trimming the trailing blank line corrupts binary patches.

@@ -5,6 +5,8 @@
 
 **A local-first flight recorder for AI coding agent sessions.**
 
+**[Website](https://sathwik-mamidi.github.io/aftlog/)**
+
 `aftlog` records what a coding agent did, turns the activity into a readable
 receipt, and prepares a conservative revert plan. It captures shell commands,
 file changes (including untracked and ignored files), dependency-file changes,
@@ -178,7 +180,9 @@ aftlog revert last --confirm --include-low-confidence
 
 For Git-backed sessions, aftlog creates a backup branch and saves a pre-revert
 working-tree patch before applying its generated patch. Untracked files are
-backed up separately before restore actions run.
+backed up separately before restore actions run. Each revert run writes its
+backups under a new timestamp, so running revert again never overwrites an
+earlier backup.
 
 This is a recovery aid, not a guarantee. Files larger than 1 MiB are not
 shadow-copied, snapshot walks are capped, excluded build/cache directories are

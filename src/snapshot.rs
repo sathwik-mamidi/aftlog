@@ -22,6 +22,10 @@ pub struct FileSnapshot {
     /// A walk cap was hit; the diff and shadow restore coverage are incomplete.
     #[serde(default)]
     pub truncated: bool,
+    /// The file-count cap stopped the walk, so files missing from this
+    /// snapshot may simply not have been reached.
+    #[serde(default)]
+    pub file_cap_hit: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -78,6 +82,7 @@ impl FileSnapshot {
             root: root.to_string_lossy().into_owned(),
             files: BTreeMap::new(),
             truncated: false,
+            file_cap_hit: false,
         }
     }
 }
@@ -103,6 +108,7 @@ pub fn take_snapshot(root: &Path, options: &SnapshotOptions) -> Result<FileSnaps
         }
         if snapshot.files.len() >= options.max_files {
             snapshot.truncated = true;
+            snapshot.file_cap_hit = true;
             break;
         }
 
@@ -130,6 +136,9 @@ pub fn diff_snapshots(before: &FileSnapshot, after: &FileSnapshot) -> Vec<FileCh
 
     for (path, before_meta) in &before.files {
         match after.files.get(path) {
+            // A capped walk proves nothing about files it never reached; do
+            // not report them as deleted (or, below, as created).
+            None if after.file_cap_hit => {}
             None => changes.push(FileChange {
                 path: path.clone(),
                 kind: FileChangeKind::Deleted,
@@ -151,7 +160,7 @@ pub fn diff_snapshots(before: &FileSnapshot, after: &FileSnapshot) -> Vec<FileCh
     }
 
     for path in after.files.keys() {
-        if !before.files.contains_key(path) {
+        if !before.file_cap_hit && !before.files.contains_key(path) {
             changes.push(FileChange {
                 path: path.clone(),
                 kind: FileChangeKind::Created,
@@ -414,6 +423,26 @@ mod tests {
         .unwrap();
         let after = take_snapshot(dir.path(), &SnapshotOptions::default()).unwrap();
 
+        assert!(diff_snapshots(&before, &after).is_empty());
+    }
+
+    #[test]
+    fn capped_walk_does_not_invent_created_or_deleted_files() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["b.txt", "c.txt", "d.txt"] {
+            fs::write(dir.path().join(name), name).unwrap();
+        }
+        let options = SnapshotOptions {
+            max_files: 2,
+            ..SnapshotOptions::default()
+        };
+
+        let before = take_snapshot(dir.path(), &options).unwrap();
+        // A new file that sorts first pushes an untouched one past the cap.
+        fs::write(dir.path().join("a.txt"), "new").unwrap();
+        let after = take_snapshot(dir.path(), &options).unwrap();
+
+        assert!(before.file_cap_hit && after.file_cap_hit);
         assert!(diff_snapshots(&before, &after).is_empty());
     }
 }
