@@ -5,7 +5,7 @@
 
 **A local-first flight recorder for AI coding agent sessions.**
 
-**[Website](https://sathwik-mamidi.github.io/aftlog/)**
+**[Website](https://aftlog.pages.dev/)**
 
 `aftlog` records what a coding agent did, turns the activity into a readable
 receipt, and prepares a conservative revert plan. It captures shell commands,
