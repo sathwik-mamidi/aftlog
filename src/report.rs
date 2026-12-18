@@ -350,17 +350,34 @@ pub fn apply_revert(
 }
 
 fn apply_patch_if_needed(cwd: &Path, patch_path: &Path, label: &str) -> Result<()> {
-    let patch = fs::read_to_string(patch_path).unwrap_or_default();
+    // Read bytes, not a String: a patch touching a non-UTF-8 text file is not
+    // valid UTF-8, and treating that read failure as "empty" would silently
+    // skip every tracked file while reporting success.
+    let patch = match fs::read(patch_path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => {
+            return Err(anyhow!("read {}: {error}", patch_path.display()));
+        }
+    };
     // A patch that failed to generate must not be mistaken for "no changes".
-    if patch.starts_with(git::DIFF_ERROR_PREFIX) {
+    if patch.starts_with(git::DIFF_ERROR_PREFIX.as_bytes()) {
         return Err(anyhow!(
             "{label} was never generated correctly: {}",
-            patch.lines().next().unwrap_or_default()
+            String::from_utf8_lossy(&patch)
+                .lines()
+                .next()
+                .unwrap_or_default()
         ));
     }
-    if patch.trim().is_empty() || !patch.starts_with("diff ") {
+    if patch.iter().all(|byte| byte.is_ascii_whitespace()) {
         println!("{label} is empty; no tracked changes to revert");
         return Ok(());
+    }
+    if !patch.starts_with(b"diff ") {
+        return Err(anyhow!(
+            "{label} is not a git patch; refusing to treat it as empty"
+        ));
     }
     if git::patch_check(cwd, patch_path, false)? {
         git::apply_patch(cwd, patch_path)?;
@@ -385,7 +402,12 @@ fn apply_untracked_restores(
     let data = fs::read(session_dir.join("restore-plan.json")).context("read restore-plan.json")?;
     let actions: Vec<RestoreAction> =
         serde_json::from_slice(&data).context("parse restore-plan")?;
-    let backup_dir = session_dir.join("pre-revert-backup");
+    // One directory per run: a second revert (for example the documented
+    // follow-up with --include-low-confidence) must not overwrite the first
+    // run's backups with already-reverted files.
+    let backup_dir = session_dir
+        .join("pre-revert-backup")
+        .join(storage::timestamp_for_path(storage::now()));
     let mut applied = 0;
     let mut skipped = 0;
     let mut unrestorable = 0;
@@ -482,6 +504,21 @@ pub fn read_report(session_dir: &Path) -> Result<SessionReport> {
     serde_json::from_slice(&data).context("parse report.json")
 }
 
+/// Number of commands run. Hooked sessions record a start and an end event per
+/// command, so count starts; wrapper sessions only record ends.
+pub fn command_count(report: &SessionReport) -> usize {
+    let starts = report
+        .commands
+        .iter()
+        .filter(|command| command.event_type == "start")
+        .count();
+    if starts > 0 {
+        starts
+    } else {
+        report.commands.len()
+    }
+}
+
 fn command_summaries(session_dir: &Path) -> Result<Vec<CommandSummary>> {
     let events = read_events(session_dir)?;
     let mut commands = Vec::new();
@@ -560,6 +597,14 @@ fn tool_windows(
             EventType::ToolCallEnd | EventType::CommandEnd => {
                 if let Some(start) = open.take() {
                     windows.push((start, event.timestamp + CORRELATION_GRACE));
+                }
+            }
+            // A tool that was denied, interrupted, or errored never sends its
+            // end event. Close the window at the turn boundary so the user's
+            // own edits afterwards are not attributed to the agent.
+            EventType::UserPrompt | EventType::SessionEnd => {
+                if let Some(start) = open.take() {
+                    windows.push((start, event.timestamp));
                 }
             }
             _ => {}
@@ -772,7 +817,12 @@ fn apply_restore_actions(
     let data = fs::read(session_dir.join("restore-plan.json")).context("read restore-plan.json")?;
     let actions: Vec<RestoreAction> =
         serde_json::from_slice(&data).context("parse restore-plan")?;
-    let backup_dir = session_dir.join("pre-revert-backup");
+    // One directory per run: a second revert (for example the documented
+    // follow-up with --include-low-confidence) must not overwrite the first
+    // run's backups with already-reverted files.
+    let backup_dir = session_dir
+        .join("pre-revert-backup")
+        .join(storage::timestamp_for_path(storage::now()));
     fs::create_dir_all(&backup_dir).context("create pre-revert backup")?;
     let mut applied = 0;
     let mut skipped = 0;
@@ -851,7 +901,7 @@ fn render_summary(report: &SessionReport) -> String {
     out.push_str(&format!(
         "- Files changed: {}\n- Commands observed: {}\n- Package/dependency changes: {}\n- Secret-risk findings: {}\n- Git status entries: {}\n\n",
         report.files.len(),
-        report.commands.len(),
+        command_count(report),
         report.package_changes.len(),
         report.secret_findings.len(),
         report.git_status.len()
@@ -1147,6 +1197,7 @@ mod tests {
             root: "/x".to_string(),
             files: BTreeMap::new(),
             truncated: false,
+            file_cap_hit: false,
         };
         let meta = |ms: u128| FileMeta {
             len: 1,

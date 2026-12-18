@@ -616,7 +616,7 @@ fn finish_session(active: ActiveSession, full_summary: bool) -> Result<()> {
         &format!(
             "finalized: {} file change(s), {} command(s), {} secret finding(s)",
             report.files.len(),
-            report.commands.len(),
+            crate::report::command_count(&report),
             report.secret_findings.len()
         ),
         FeedKind::Final,

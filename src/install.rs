@@ -126,7 +126,13 @@ fn installed_binary_path() -> PathBuf {
 fn ensure_stable_binary() -> Result<PathBuf> {
     let current = std::env::current_exe().context("resolve current executable")?;
     let target = installed_binary_path();
-    if current == target {
+    // Compare resolved paths too: when aftlog is run through a symlink to the
+    // installed copy, unlinking the target would delete the running binary.
+    let same_file = matches!(
+        (current.canonicalize(), target.canonicalize()),
+        (Ok(a), Ok(b)) if a == b
+    );
+    if current == target || same_file {
         return Ok(target);
     }
     if let Some(parent) = target.parent() {
