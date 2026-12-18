@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aftlog — the flight recorder for AI coding agents</title>
+<meta name="description" content="aftlog is a local-first flight recorder for AI coding agent sessions. Capture commands and file changes, review a readable receipt, and safely revert unwanted work.">
+<meta property="og:title" content="aftlog — the flight recorder for AI coding agents">
+<meta property="og:description" content="Know what your agent did. Record every command and file change, read the receipt, revert with a plan.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sathwik-mamidi.github.io/aftlog/">
+<link rel="canonical" href="https://sathwik-mamidi.github.io/aftlog/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23FF6A1A'/%3E%3Ccircle cx='16' cy='16' r='6' fill='none' stroke='%230B0C0E' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='1.6' fill='%230B0C0E'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0A0B0D;
+    --panel: #111317;
+    --panel-2: #16191E;
+    --line: #23272E;
+    --line-2: #2E333B;
+    --text: #ECEAE4;
+    --muted: #9A9CA3;
+    --dim: #62666E;
+    --orange: #FF6A1A;
+    --orange-soft: rgba(255,106,26,.12);
+    --green: #5FD38D;
+    --red: #FF6B6B;
+    --blue: #6FB2FF;
+    --yellow: #F2C94C;
+    --head: "Inter Tight", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body { background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 16.5px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; text-decoration: none; }
+  .wrap { width: min(1140px, 100% - 48px); margin-inline: auto; }
+  ::selection { background: var(--orange); color: #0A0B0D; }
+
+  /* Nav */
+  .nav { position: sticky; top: 0; z-index: 20; background: rgba(10,11,13,.8); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+  .nav-in { display: flex; align-items: center; justify-content: space-between; height: 62px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-weight: 600; font-size: 17px; letter-spacing: -.01em; }
+  .mark { width: 26px; height: 26px; border-radius: 7px; background: var(--orange); display: grid; place-items: center; }
+  .mark::before { content: ""; width: 12px; height: 12px; border-radius: 50%; border: 2.5px solid var(--bg); box-shadow: inset 0 0 0 1.5px var(--orange), inset 0 0 0 4px var(--bg); }
+  .nav-links { display: flex; align-items: center; gap: 26px; font-size: 14.5px; color: var(--muted); }
+  .nav-links a:hover { color: var(--text); }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 10px; font-weight: 600; font-size: 15px; transition: background .15s, border-color .15s, transform .15s; white-space: nowrap; }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary { background: var(--orange); color: #120600; }
+  .btn-primary:hover { background: #FF7F3A; }
+  .btn-ghost { border: 1px solid var(--line-2); color: var(--text); background: var(--panel); }
+  .btn-ghost:hover { border-color: #454B55; }
+  .btn-sm { padding: 8px 14px; font-size: 14px; }
+  .btn svg { width: 16px; height: 16px; }
+
+  /* Hero */
+  .hero { position: relative; padding: 88px 0 72px; overflow: hidden; }
+  .hero::before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 56px 56px; opacity: .35; -webkit-mask-image: radial-gradient(60% 70% at 50% 0%, #000, transparent 75%); mask-image: radial-gradient(60% 70% at 50% 0%, #000, transparent 75%); }
+  .hero::after { content: ""; position: absolute; left: 50%; top: -260px; width: 900px; height: 600px; transform: translateX(-50%); background: radial-gradient(closest-side, rgba(255,106,26,.2), transparent); pointer-events: none; }
+  .hero .wrap { position: relative; z-index: 1; text-align: center; }
+  .pill { display: inline-flex; align-items: center; gap: 9px; font-family: var(--mono); font-size: 12.5px; color: var(--muted); border: 1px solid var(--line-2); background: var(--panel); padding: 6px 13px; border-radius: 999px; }
+  .rec { width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 0 rgba(255,107,107,.6); animation: pulse 1.8s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(255,107,107,0); } 100% { box-shadow: 0 0 0 0 rgba(255,107,107,0); } }
+  h1, h2, h3 { font-family: var(--head); font-weight: 600; letter-spacing: -.03em; line-height: 1.04; text-wrap: balance; }
+  h1 { font-size: clamp(44px, 7vw, 84px); margin: 26px auto 22px; max-width: 12em; }
+  h1 span, h2 span { color: var(--orange); }
+  .lede { font-size: 19px; color: var(--muted); max-width: 37em; margin-inline: auto; text-wrap: pretty; }
+  .install { margin: 34px auto 0; max-width: 680px; display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 12px; padding: 8px 8px 8px 18px; font-family: var(--mono); font-size: 14px; text-align: left; }
+  .install code { flex: 1; overflow-x: auto; white-space: nowrap; scrollbar-width: none; color: var(--text); }
+  .install code::-webkit-scrollbar { display: none; }
+  .install code::before { content: "$ "; color: var(--orange); }
+  .copy { font: 500 13px var(--sans); color: var(--text); background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 13px; cursor: pointer; }
+  .copy:hover { border-color: #454B55; }
+  .cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 22px; }
+  .works { margin-top: 26px; font-size: 13.5px; color: var(--dim); font-family: var(--mono); }
+  .works b { color: var(--muted); font-weight: 500; }
+
+  /* Terminal */
+  .term { margin: 60px auto 0; max-width: 940px; text-align: left; background: #0D0F12; border: 1px solid var(--line-2); border-radius: 14px; overflow: hidden; box-shadow: 0 50px 100px -30px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.02), 0 0 120px -40px rgba(255,106,26,.25); }
+  .term-h { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); font-family: var(--mono); font-size: 12.5px; color: var(--dim); }
+  .term-h i { width: 11px; height: 11px; border-radius: 50%; background: var(--line-2); }
+  .term-h span { margin-left: 10px; }
+  .term pre { margin: 0; padding: 20px 22px 24px; font-family: var(--mono); font-size: 13.5px; line-height: 1.8; overflow-x: auto; color: #C9C8C3; }
+  .s1 { color: var(--blue); } .s2 { color: var(--green); } .risk { color: var(--red); font-weight: 600; } .d { color: var(--dim); } .o { color: var(--orange); } .y { color: var(--yellow); }
+  .term .ln { display: block; opacity: 0; transform: translateY(4px); transition: opacity .3s, transform .3s; }
+  .term .ln.on { opacity: 1; transform: none; }
+
+  /* Sections */
+  section { padding: 100px 0; }
+  .kicker { font-family: var(--mono); font-size: 12.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--orange); margin-bottom: 16px; }
+  h2 { font-size: clamp(32px, 4.4vw, 52px); max-width: 17em; }
+  .sub { font-size: 18px; color: var(--muted); max-width: 38em; margin-top: 18px; text-wrap: pretty; }
+  .bordered { border-top: 1px solid var(--line); }
+
+  .gaps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 52px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 28px; transition: border-color .2s; }
+  .card:hover { border-color: var(--line-2); }
+  .card .tag { font-family: var(--mono); font-size: 12.5px; color: var(--dim); }
+  .card h3 { font-size: 21px; letter-spacing: -.02em; line-height: 1.25; margin: 14px 0 8px; }
+  .card p { color: var(--muted); font-size: 15.5px; }
+
+  .flow { display: grid; gap: 16px; margin-top: 56px; }
+  .row { display: grid; grid-template-columns: 1fr 1.15fr; gap: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+  .row .txt { padding: 40px; }
+  .row .num { font-family: var(--mono); font-size: 13px; color: var(--orange); }
+  .row h3 { font-size: 30px; margin: 12px 0 12px; }
+  .row p { color: var(--muted); }
+  .row ul { list-style: none; padding: 0; margin-top: 18px; display: grid; gap: 8px; font-size: 15px; color: var(--muted); }
+  .row li { padding-left: 22px; position: relative; }
+  .row li::before { content: ""; position: absolute; left: 2px; top: 10px; width: 8px; height: 2px; background: var(--orange); }
+  .row pre { margin: 0; padding: 36px 32px; font-family: var(--mono); font-size: 13.5px; line-height: 1.85; background: #0D0F12; border-left: 1px solid var(--line); overflow-x: auto; color: #C9C8C3; display: flex; flex-direction: column; justify-content: center; }
+  .row pre b { color: var(--orange); font-weight: 400; user-select: none; }
+
+  .arts { display: grid; grid-template-columns: .9fr 1.1fr; gap: 64px; align-items: start; }
+  .files { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--panel); font-size: 15px; }
+  .files-h { padding: 12px 20px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12.5px; color: var(--dim); }
+  .file { display: grid; grid-template-columns: 190px 1fr; gap: 16px; padding: 13px 20px; border-bottom: 1px solid var(--line); align-items: baseline; }
+  .file:last-child { border-bottom: 0; }
+  .file code { font-family: var(--mono); font-size: 13.5px; color: var(--text); }
+  .file span { color: var(--muted); }
+
+  .safe { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; margin-top: 52px; }
+  .safe div { background: var(--bg); padding: 28px 26px; }
+  .safe svg { width: 22px; height: 22px; color: var(--orange); margin-bottom: 16px; }
+  .safe h3 { font-family: var(--sans); font-size: 16.5px; letter-spacing: -.005em; line-height: 1.3; margin-bottom: 6px; }
+  .safe p { font-size: 15px; color: var(--muted); }
+
+  .honest { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 52px; }
+  .honest .card h3 { margin-top: 0; font-size: 19px; }
+  .honest ul { list-style: none; padding: 0; margin-top: 16px; display: grid; gap: 10px; color: var(--muted); font-size: 15.5px; }
+  .honest li { padding-left: 26px; position: relative; }
+  .honest li::before { position: absolute; left: 0; font-family: var(--mono); }
+  .is li::before { content: "+"; color: var(--green); }
+  .isnt li::before { content: "–"; color: var(--red); }
+
+  .final { text-align: center; position: relative; overflow: hidden; }
+  .final::before { content: ""; position: absolute; left: 50%; bottom: -380px; width: 900px; height: 600px; transform: translateX(-50%); background: radial-gradient(closest-side, rgba(255,106,26,.18), transparent); pointer-events: none; }
+  .final .wrap { position: relative; }
+  .final h2, .final .sub { margin-inline: auto; }
+  .quick { text-align: left; max-width: 620px; margin: 44px auto 0; background: #0D0F12; border: 1px solid var(--line-2); border-radius: 14px; overflow: hidden; }
+  .quick-h { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px 10px 18px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12.5px; color: var(--dim); background: var(--panel); }
+  .quick pre { margin: 0; padding: 20px 22px; font-family: var(--mono); font-size: 13.5px; line-height: 1.85; overflow-x: auto; color: #C9C8C3; }
+  .quick pre b { color: var(--orange); font-weight: 400; user-select: none; }
+  .note { margin-top: 18px; font-size: 14px; color: var(--dim); }
+
+  footer { border-top: 1px solid var(--line); padding: 36px 0 52px; font-size: 14px; color: var(--dim); }
+  .foot { display: flex; flex-wrap: wrap; gap: 16px 28px; justify-content: space-between; align-items: center; }
+  .foot nav { display: flex; flex-wrap: wrap; gap: 22px; }
+  .foot a:hover { color: var(--text); }
+
+  .reveal { opacity: 0; transform: translateY(14px); transition: opacity .6s ease, transform .6s ease; }
+  .reveal.in { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { .reveal, .term .ln { opacity: 1; transform: none; transition: none; } .rec { animation: none; } html { scroll-behavior: auto; } }
+
+  .row > *, .arts > * { min-width: 0; }
+  @media (max-width: 920px) {
+    .gaps, .honest, .arts, .row { grid-template-columns: 1fr; }
+    .arts { gap: 40px; }
+    .row pre { border-left: 0; border-top: 1px solid var(--line); padding: 26px 24px; }
+    .row .txt { padding: 30px 26px; }
+    .safe { grid-template-columns: 1fr 1fr; }
+    section { padding: 72px 0; }
+    .hero { padding-top: 60px; }
+    .nav-links a:not(.btn) { display: none; }
+  }
+  @media (max-width: 560px) {
+    .safe { grid-template-columns: 1fr; }
+    .file { grid-template-columns: 1fr; gap: 2px; }
+    .wrap { width: calc(100% - 36px); }
+    .term pre { font-size: 12px; padding: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="#top"><span class="mark"></span>aftlog</a>
+    <nav class="nav-links">
+      <a href="#how">How it works</a>
+      <a href="#reports">Reports</a>
+      <a href="#revert">Revert</a>
+      <a href="#scope">Scope</a>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/sathwik-mamidi/aftlog">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <span class="pill"><i class="rec"></i>local-first · observe-only · MIT</span>
+      <h1>The flight recorder for <span>AI coding agents.</span></h1>
+      <p class="lede">aftlog records what your agent actually did: every shell command, every file it touched, even the ones Git ignores. Then it hands you a readable receipt and a careful plan to undo it.</p>
+      <div class="install">
+        <code id="cmd">cargo install --git https://github.com/sathwik-mamidi/aftlog --locked</code>
+        <button class="copy" type="button" data-copy="cargo install --git https://github.com/sathwik-mamidi/aftlog --locked">Copy</button>
+      </div>
+      <div class="cta">
+        <a class="btn btn-primary" href="#start">Quick start</a>
+        <a class="btn btn-ghost" href="https://github.com/sathwik-mamidi/aftlog">View source</a>
+      </div>
+      <p class="works">works with <b>Claude Code</b> · <b>Codex</b> · <b>any CLI</b> via <b>aftlog record</b></p>
+
+      <div class="term" aria-label="Illustration of the aftlog live feed">
+        <div class="term-h"><i></i><i></i><i></i><span>aftlog tail</span></div>
+<pre id="feed"><span class="ln"><span class="s1">[S1 claude]</span> session started: ~/code/billing-api</span><span class="ln"><span class="s1">[S1 claude]</span> prompt: add retry logic to the webhook sender</span><span class="ln"><span class="s1">[S1 claude]</span> tool: Edit</span><span class="ln"><span class="s1">[S1 claude]</span> bash: npm install p-retry</span><span class="ln"><span class="s2">[S2 codex]</span> session started: ~/code/dashboard</span><span class="ln"><span class="s1">[S1 claude]</span> bash: cat .env.local <span class="risk">[!secret-risk]</span></span><span class="ln"><span class="s2">[S2 codex]</span> bash: cargo test</span><span class="ln"><span class="s1">[S1 claude]</span> bash: npm test</span><span class="ln"><span class="s1">[S1 claude]</span> <span class="d">bash exited 0</span></span><span class="ln"><span class="d">──────────────────────────────────────────────</span></span><span class="ln"><span class="s1">[S1 claude]</span>   changed: src/webhook.ts, package.json, package-lock.json, .cache/retry.log</span><span class="ln"><span class="s1">[S1 claude]</span>   <span class="y">notable: dependency file changed, possible secret exposure</span></span><span class="ln"><span class="s1">[S1 claude]</span>   summary: ~/.aftlog/…/summary.md</span><span class="ln"><span class="s1">[S1 claude]</span>   revert: <span class="o">aftlog revert-plan last</span></span></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="bordered">
+    <div class="wrap">
+      <div class="kicker">The gap</div>
+      <h2>The transcript tells you what the agent said. <span>Not what changed.</span></h2>
+      <p class="sub">Agents edit through tools, run commands that leave artifacts behind, install packages and brush past sensitive config. Each has its own transcript, and none gives one view of what happened to your working tree.</p>
+      <div class="gaps">
+        <div class="card reveal">
+          <div class="tag">git status: clean</div>
+          <h3>Files Git never sees</h3>
+          <p>Untracked and ignored files are snapshotted, so the build output, caches and stray scripts an agent leaves behind show up too.</p>
+        </div>
+        <div class="card reveal">
+          <div class="tag">package.json: modified</div>
+          <h3>Quiet dependency changes</h3>
+          <p>Edits to manifests and lockfiles are flagged in every report, so a new package never slips in unnoticed.</p>
+        </div>
+        <div class="card reveal">
+          <div class="tag">[!secret-risk]</div>
+          <h3>Brushes with secrets</h3>
+          <p>Heuristic scanning marks commands and changes that may expose credentials, with known secret values redacted from the output.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="bordered" id="how">
+    <div class="wrap">
+      <div class="kicker">How it works</div>
+      <h2>Record. Review. Revert.</h2>
+      <p class="sub">A small local daemon listens for agent hooks and watches the filesystem. It never blocks the agent and never uploads a byte.</p>
+      <div class="flow">
+        <div class="row reveal">
+          <div class="txt">
+            <div class="num">01 / record</div>
+            <h3>Hook in once</h3>
+            <p>Install hooks for Claude Code or Codex, or wrap any command. Preview every config change with a dry run first.</p>
+            <ul>
+              <li>Backs up your existing config before touching it</li>
+              <li>Merges only its own handlers, nothing else</li>
+              <li>Wrapper mode records any CLI, agent or not</li>
+            </ul>
+          </div>
+<pre><span><b>$ </b>aftlog daemon</span><span class="d">aftlog daemon listening on http://127.0.0.1:8787</span><span> </span><span><b>$ </b>aftlog install claude --dry-run</span><span><b>$ </b>aftlog install claude</span><span><b>$ </b>aftlog install codex</span><span> </span><span class="d"># or record anything</span><span><b>$ </b>aftlog record -- cargo test</span></pre>
+        </div>
+        <div class="row reveal">
+          <div class="txt">
+            <div class="num">02 / review</div>
+            <h3>Watch it live, read it later</h3>
+            <p>Follow every session in one filterable feed while agents work. When a session ends, a full report is waiting.</p>
+            <ul>
+              <li>Filter to just commands, or just risk</li>
+              <li>Session changes separated from your pre-existing work</li>
+              <li>Markdown, JSON and standalone HTML reports</li>
+            </ul>
+          </div>
+<pre><span><b>$ </b>aftlog tail</span><span><b>$ </b>aftlog tail --commands</span><span><b>$ </b>aftlog tail --risk</span><span><b>$ </b>aftlog tail --session S2</span><span> </span><span><b>$ </b>aftlog report last</span></pre>
+        </div>
+        <div class="row reveal" id="revert">
+          <div class="txt">
+            <div class="num">03 / revert</div>
+            <h3>Undo with a plan, not a prayer</h3>
+            <p>Revert is a separate, explicit step. See exactly what will happen before anything is touched.</p>
+            <ul>
+              <li>Creates a backup branch and a pre-revert patch</li>
+              <li>Backs up untracked files before restoring</li>
+              <li>Skips low-confidence changes unless you opt in</li>
+            </ul>
+          </div>
+<pre><span><b>$ </b>aftlog revert-plan last</span><span><b>$ </b>aftlog revert last --confirm</span><span> </span><span class="d"># after reading the report</span><span><b>$ </b>aftlog revert last --confirm \</span><span>    --include-low-confidence</span></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="bordered" id="reports">
+    <div class="wrap arts">
+      <div>
+        <div class="kicker">Reports</div>
+        <h2>A receipt for <span>every session.</span></h2>
+        <p class="sub">Each finalized session gets its own directory of plain files. Read them, diff them, pipe them into your own tooling.</p>
+        <p class="sub" style="font-size:15.5px">Everything lives under <code style="font-family:var(--mono);font-size:.9em;color:var(--text)">~/.aftlog</code> by default. Point <code style="font-family:var(--mono);font-size:.9em;color:var(--text)">AFTLOG_HOME</code> somewhere else if you prefer.</p>
+      </div>
+      <div class="files reveal">
+        <div class="files-h">session directory</div>
+        <div class="file"><code>summary.md</code><span>Human-readable activity receipt</span></div>
+        <div class="file"><code>report.html</code><span>Standalone visual report</span></div>
+        <div class="file"><code>report.json</code><span>Structured report for tooling</span></div>
+        <div class="file"><code>events.jsonl</code><span>Normalized event stream</span></div>
+        <div class="file"><code>raw-events.jsonl</code><span>Original hook payloads</span></div>
+        <div class="file"><code>session.diff</code><span>Changes against the session baseline</span></div>
+        <div class="file"><code>revert.patch</code><span>Conservative reverse patch for tracked files</span></div>
+        <div class="file"><code>restore-plan.json</code><span>Restore actions for files outside Git</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="bordered">
+    <div class="wrap">
+      <div class="kicker">Privacy model</div>
+      <h2>Your sessions never leave <span>your machine.</span></h2>
+      <div class="safe reveal">
+        <div>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+          <h3>Local by default</h3>
+          <p>No account, no cloud, no telemetry. Session data stays put unless you move it.</p>
+        </div>
+        <div>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          <h3>Observe-only</h3>
+          <p>The recorder watches. It never blocks, slows or second-guesses your agent.</p>
+        </div>
+        <div>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/></svg>
+          <h3>Loopback only</h3>
+          <p>The daemon binds to <span style="font-family:var(--mono);font-size:.9em">127.0.0.1</span>, a local process boundary and nothing more.</p>
+        </div>
+        <div>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h10M4 17h6"/><path d="M17 14l4 4M21 14l-4 4"/></svg>
+          <h3>Secrets redacted</h3>
+          <p>Known secret values are stripped from rendered commands and findings.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="bordered" id="scope">
+    <div class="wrap">
+      <div class="kicker">Honest scope</div>
+      <h2>A recovery aid. <span>Not a guarantee.</span></h2>
+      <p class="sub">aftlog is an MVP, validated on macOS. It is one layer in a careful setup, and it is clear about where its edges are.</p>
+      <div class="honest">
+        <div class="card is reveal">
+          <h3>What it does today</h3>
+          <ul>
+            <li>Hook installation for Claude Code and Codex</li>
+            <li>Wrapper capture for any CLI agent or command</li>
+            <li>Live session feed with risk and command filters</li>
+            <li>Filesystem snapshots, Git baselines and change confidence</li>
+            <li>Secret-candidate and dependency-file scanning</li>
+            <li>Backup-first, review-first revert</li>
+          </ul>
+        </div>
+        <div class="card isnt reveal">
+          <h3>What it is not</h3>
+          <ul>
+            <li>A sandbox, permission system or policy engine</li>
+            <li>A replacement for version control</li>
+            <li>Proof that no secret was exposed; detection is heuristic</li>
+            <li>Regularly tested on Linux yet, or supported on Windows</li>
+            <li>A first-class Cursor integration (not yet)</li>
+            <li>A complete forensic or network recorder</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="bordered final" id="start">
+    <div class="wrap">
+      <div class="kicker">Quick start</div>
+      <h2>Know what your agent did, <span>in four commands.</span></h2>
+      <div class="quick">
+        <div class="quick-h"><span>zsh</span><button class="copy" type="button" data-copy="cargo install --git https://github.com/sathwik-mamidi/aftlog --locked&#10;aftlog daemon&#10;aftlog install claude&#10;aftlog doctor">Copy</button></div>
+<pre><b>$ </b>cargo install --git https://github.com/sathwik-mamidi/aftlog --locked
+<b>$ </b>aftlog daemon          <span class="d"># keep running in its own terminal</span>
+<b>$ </b>aftlog install claude  <span class="d"># or: aftlog install codex</span>
+<b>$ </b>aftlog doctor          <span class="d"># preflight check</span></pre>
+      </div>
+      <p class="note">Needs a current stable Rust toolchain and Git. Changed your mind? <span style="font-family:var(--mono)">aftlog uninstall claude</span> removes the hooks and keeps your data.</p>
+      <div class="cta" style="margin-top:30px">
+        <a class="btn btn-primary" href="https://github.com/sathwik-mamidi/aftlog">Get aftlog on GitHub</a>
+        <a class="btn btn-ghost" href="https://github.com/sathwik-mamidi/aftlog#readme">Read the docs</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <a class="brand" href="#top" style="color:var(--text)"><span class="mark"></span>aftlog</a>
+    <nav>
+      <a href="https://github.com/sathwik-mamidi/aftlog">GitHub</a>
+      <a href="https://github.com/sathwik-mamidi/aftlog/blob/main/CONTRIBUTING.md">Contributing</a>
+      <a href="https://github.com/sathwik-mamidi/aftlog/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/sathwik-mamidi/aftlog/blob/main/LICENSE">MIT License</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+  document.querySelectorAll('.copy').forEach(b => b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; } catch { b.textContent = 'Press ⌘C'; }
+    setTimeout(() => b.textContent = 'Copy', 1600);
+  }));
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });
+  document.querySelectorAll('.reveal').forEach((el, i) => { el.style.transitionDelay = (i % 3) * 70 + 'ms'; io.observe(el); });
+  const lines = document.querySelectorAll('#feed .ln');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  lines.forEach((l, i) => reduce ? l.classList.add('on') : setTimeout(() => l.classList.add('on'), 500 + i * 320));
+</script>
+</body>
+</html>
